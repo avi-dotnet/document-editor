@@ -1,0 +1,1723 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Document Editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<style>
+:root{
+  --bg:#e8ecf1; --panel:#ffffff; --panel2:#f2f5f8; --ink:#14202e; --muted:#5b6b7c;
+  --line:#d3dce5; --accent:#0e7c86; --accent-ink:#ffffff; --accent-soft:#e0f2f3;
+  --warn-bg:#fff6e0; --warn-ink:#6b5200; --warn-line:#ecd28a;
+  --danger:#c0392b; --shadow:0 10px 34px rgba(20,32,46,.18);
+  --stage:#cfd8e1;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0e141b; --panel:#18212c; --panel2:#1f2a37; --ink:#e8eff6; --muted:#9db0c2;
+    --line:#2c3a49; --accent:#2bb3bf; --accent-ink:#06272b; --accent-soft:#12343a;
+    --warn-bg:#33290d; --warn-ink:#f0d48a; --warn-line:#6b5716;
+    --danger:#ff8a7a; --shadow:0 10px 34px rgba(0,0,0,.5); --stage:#131c26;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{
+  font-family:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;
+  background:var(--bg); color:var(--ink);
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:38px;cursor:pointer}
+button:disabled{opacity:.42;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* ---------- top bar ---------- */
+.topbar{
+  position:sticky;top:0;z-index:40;background:var(--panel);
+  border-bottom:1px solid var(--line);
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+  padding:8px 12px;
+}
+.btn{
+  display:inline-flex;align-items:center;gap:7px;
+  border:1px solid var(--line);background:var(--panel2);color:var(--ink);
+  border-radius:9px;padding:7px 13px;font-weight:600;font-size:14px;
+}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.icon{padding:7px 10px}
+.btn svg{width:17px;height:17px;flex:none}
+.sep{width:1px;height:26px;background:var(--line);margin:0 2px}
+.spacer{flex:1}
+.page-nav{display:flex;align-items:center;gap:6px;font-family:"IBM Plex Mono",monospace;font-size:13px}
+.zoom-label{font-family:"IBM Plex Mono",monospace;font-size:13px;min-width:46px;text-align:center}
+.file-name{font-size:13px;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.notice{
+  display:flex;gap:9px;align-items:flex-start;
+  background:var(--warn-bg);color:var(--warn-ink);
+  border-bottom:1px solid var(--warn-line);
+  padding:8px 14px;font-size:13.5px;line-height:1.45;
+}
+.notice svg{width:17px;height:17px;flex:none;margin-top:1px}
+.notice strong{font-weight:700}
+
+/* ---------- workspace ---------- */
+.workspace{
+  display:grid;grid-template-columns:84px minmax(0,1fr) 308px;
+  align-items:start;min-height:calc(100dvh - 110px);
+}
+.tools{
+  position:sticky;top:57px;display:flex;flex-direction:column;gap:4px;
+  padding:12px 8px;background:var(--panel);border-right:1px solid var(--line);
+  min-height:calc(100dvh - 57px);
+}
+.tool{
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  border:1px solid transparent;background:transparent;border-radius:11px;
+  padding:10px 4px;font-size:11.5px;font-weight:600;color:var(--muted);
+}
+.tool svg{width:21px;height:21px}
+.tool:hover{color:var(--ink);background:var(--panel2)}
+.tool.active{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+
+.stage-wrap{display:flex;flex-direction:column;min-width:0}
+.stage{
+  background:
+    radial-gradient(circle,var(--line) 1px,transparent 1.2px) 0 0/22px 22px,
+    var(--stage);
+  padding:26px 18px 34px;overflow:auto;display:flex;flex-direction:column;align-items:center;
+  min-height:520px;
+}
+.stage.dragover{outline:3px dashed var(--accent);outline-offset:-10px}
+.thumbs{
+  display:none;gap:10px;padding:10px 14px;background:var(--panel);
+  border-top:1px solid var(--line);overflow-x:auto;
+}
+.thumbs.show{display:flex}
+.thumb{
+  flex:none;border:2px solid var(--line);border-radius:6px;padding:2px;background:#fff;
+  display:flex;flex-direction:column;align-items:center;gap:2px;min-height:0;
+}
+.thumb canvas{display:block;width:54px;height:auto}
+.thumb span{font-family:"IBM Plex Mono",monospace;font-size:11px;color:#445}
+.thumb.active{border-color:var(--accent)}
+
+/* page + overlay */
+.page-wrap{position:relative;background:#fff;box-shadow:var(--shadow);flex:none}
+.page-wrap canvas.page-canvas{display:block;width:100%;height:auto}
+.page-wrap img.page-img{display:block;width:100%;height:auto}
+.overlay{position:absolute;inset:0;touch-action:none}
+.overlay.tool-place{cursor:crosshair}
+.item{position:absolute;touch-action:none}
+.item .grip{
+  position:absolute;top:-22px;left:-2px;height:20px;padding:0 8px;
+  display:none;align-items:center;gap:4px;border-radius:6px 6px 0 0;
+  background:var(--accent);color:var(--accent-ink);
+  font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+  cursor:grab;white-space:nowrap;z-index:5;user-select:none;
+}
+.item.selected{outline:2px solid var(--accent);outline-offset:1px;z-index:4}
+.item.selected .grip{display:flex}
+.item .resize{
+  position:absolute;right:-9px;bottom:-9px;width:18px;height:18px;border-radius:50%;
+  background:var(--accent);border:2.5px solid #fff;cursor:nwse-resize;display:none;z-index:5;
+  box-shadow:0 1px 5px rgba(0,0,0,.35);
+}
+.item.selected .resize{display:block}
+.item-text{
+  padding:2px 5px;white-space:pre-wrap;word-break:break-word;line-height:1.25;
+  cursor:move;min-height:1.2em;
+}
+.item-text[contenteditable="true"]{cursor:text;background:rgba(255,255,255,.75)}
+.item-note{padding:7px 9px;border-radius:3px;box-shadow:0 3px 10px rgba(0,0,0,.22);white-space:pre-wrap;word-break:break-word;line-height:1.3;cursor:move}
+.item-highlight{mix-blend-mode:multiply;cursor:move;border-radius:2px}
+.item-field{cursor:move;padding:0 2px}
+.item-field .flabel{font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#0e7c86;line-height:1.2}
+.item-field .fvalue{border-bottom:1.6px solid #33475c;min-height:1.35em;line-height:1.3;padding:0 2px;white-space:pre-wrap;word-break:break-word}
+.item-signature{cursor:move}
+.item-signature img{width:100%;height:100%;display:block;pointer-events:none}
+.item-checkbox{display:flex;align-items:center;gap:8px;cursor:pointer;padding:2px 4px}
+.item-checkbox .box{
+  flex:none;border:2px solid #22364a;border-radius:3px;background:#fff;
+  display:flex;align-items:center;justify-content:center;color:#0e7c86;font-weight:800;
+}
+.item-checkbox .clabel{line-height:1.25;word-break:break-word}
+.temp-rect{position:absolute;border:2px dashed var(--accent);pointer-events:none;z-index:6}
+
+/* empty state */
+.empty{
+  max-width:640px;width:100%;background:var(--panel);border:1.5px dashed var(--line);
+  border-radius:18px;padding:38px 30px;text-align:center;margin:auto 0;
+}
+.empty h1{font-size:27px;margin:14px 0 8px;letter-spacing:-.01em}
+.empty p{color:var(--muted);line-height:1.55;margin:0 auto 20px;max-width:480px;font-size:15px}
+.empty .actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.empty .actions .btn{padding:11px 20px;font-size:15px;border-radius:11px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:28px;text-align:left}
+.step{background:var(--panel2);border-radius:12px;padding:14px}
+.step b{display:flex;align-items:center;gap:7px;font-size:13.5px;margin-bottom:5px}
+.step b i{
+  font-style:normal;font-family:"IBM Plex Mono",monospace;background:var(--accent);
+  color:var(--accent-ink);width:21px;height:21px;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none;
+}
+.step span{font-size:13px;color:var(--muted);line-height:1.45;display:block}
+.privacy{margin-top:20px;font-size:13px;color:var(--muted);display:flex;gap:7px;justify-content:center;align-items:center}
+.privacy svg{width:15px;height:15px;color:var(--accent);flex:none}
+
+/* ---------- properties ---------- */
+.props{
+  position:sticky;top:57px;background:var(--panel);border-left:1px solid var(--line);
+  padding:16px;max-height:calc(100dvh - 57px);overflow:auto;
+}
+.props h2{font-size:13px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0 0 12px}
+.props h3{font-size:13px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:22px 0 10px}
+.hint{font-size:13.5px;color:var(--muted);line-height:1.55;margin:0 0 6px}
+label.field{display:block;font-size:12.5px;font-weight:700;color:var(--muted);margin:14px 0 6px;text-transform:uppercase;letter-spacing:.05em}
+textarea,input[type="text"],select{
+  width:100%;border:1px solid var(--line);border-radius:9px;background:var(--panel2);
+  padding:9px 11px;font-size:14.5px;min-height:38px;
+}
+textarea{resize:vertical;min-height:64px;line-height:1.45}
+input[type="range"]{width:100%;accent-color:var(--accent);min-height:36px}
+.range-row{display:flex;align-items:center;gap:10px}
+.range-row output{font-family:"IBM Plex Mono",monospace;font-size:13px;min-width:52px;text-align:right}
+.swatches{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.swatch{
+  width:36px;height:36px;border-radius:50%;border:2px solid var(--line);padding:0;min-height:36px;
+}
+.swatch.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--panel),0 0 0 4.5px var(--accent)}
+input[type="color"]{width:44px;height:38px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);padding:3px;cursor:pointer}
+.toggle-row{display:flex;gap:8px;flex-wrap:wrap}
+.chip{
+  border:1px solid var(--line);background:var(--panel2);border-radius:999px;
+  padding:7px 14px;font-weight:600;font-size:13.5px;
+}
+.chip.active{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.prop-actions{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.prop-actions .btn{flex:1;justify-content:center}
+.btn.danger{color:var(--danger);border-color:var(--danger);background:transparent}
+.quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.quick-grid .btn{justify-content:flex-start;font-size:13.5px}
+.anno-list{display:flex;flex-direction:column;gap:6px}
+.anno-row{
+  display:flex;align-items:center;gap:9px;text-align:left;width:100%;
+  border:1px solid var(--line);background:var(--panel2);border-radius:9px;padding:8px 11px;font-size:13.5px;
+}
+.anno-row.active{border-color:var(--accent);background:var(--accent-soft)}
+.anno-row .kind{font-family:"IBM Plex Mono",monospace;font-size:10.5px;text-transform:uppercase;color:var(--accent);flex:none}
+.anno-row .txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.anno-row .del{flex:none;color:var(--danger);font-weight:700;padding:2px 6px}
+
+/* ---------- signature modal ---------- */
+.modal-back{
+  position:fixed;inset:0;background:rgba(10,18,26,.62);z-index:80;
+  display:none;align-items:center;justify-content:center;padding:16px;
+}
+.modal-back.show{display:flex}
+.modal{
+  background:var(--panel);border-radius:16px;max-width:620px;width:100%;
+  padding:20px;box-shadow:var(--shadow);max-height:92dvh;overflow:auto;
+}
+.modal h2{margin:0 0 4px;font-size:20px}
+.modal p{color:var(--muted);font-size:14px;line-height:1.5;margin:0 0 14px}
+#sigCanvas{
+  width:100%;height:200px;background:#fff;border:1.5px dashed var(--line);
+  border-radius:12px;touch-action:none;display:block;cursor:crosshair;
+}
+.sig-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.sig-row .spacer{flex:1}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+
+.modal.wide{max-width:880px}
+.edited-banner{
+  background:var(--warn-bg);color:var(--warn-ink);border:1px solid var(--warn-line);
+  border-radius:11px;padding:11px 14px;font-size:13.5px;line-height:1.5;margin-bottom:12px;
+}
+.edited-banner strong{text-transform:uppercase;letter-spacing:.05em}
+#wordText{
+  width:100%;height:min(54dvh,540px);min-height:260px;resize:vertical;
+  font-size:15px;line-height:1.6;padding:14px;background:var(--panel2);
+}
+.word-meta{font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--muted);margin:0 0 10px}
+.word-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.word-actions .spacer{flex:1}
+.props .word-cta{width:100%;justify-content:center;margin-top:4px}
+
+/* toast */
+.toast{
+  position:fixed;left:50%;transform:translate(-50%,20px);bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:11px;
+  font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;z-index:90;
+  max-width:min(92vw,520px);text-align:center;box-shadow:var(--shadow);
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:980px){
+  .workspace{grid-template-columns:1fr}
+  .tools{
+    position:static;display:grid;grid-template-columns:repeat(6,1fr);min-height:0;
+    border-right:none;border-bottom:1px solid var(--line);padding:8px 6px;
+  }
+  .tool{padding:8px 2px;font-size:10.5px;min-width:0}
+  .tool svg{width:19px;height:19px}
+  .props{position:static;max-height:none;border-left:none;border-top:1px solid var(--line)}
+  .stage{min-height:420px;padding:16px 10px 26px}
+  .steps{grid-template-columns:1fr}
+  .file-name{display:none}
+  .topbar{gap:6px;padding:8px}
+  .btn{padding:7px 10px;font-size:13.5px}
+}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+
+<div class="topbar" role="toolbar" aria-label="Document actions">
+  <button class="btn primary" id="openBtn">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6M9 15h6"/></svg>
+    Open file
+  </button>
+  <button class="btn" id="blankBtn">Blank page</button>
+  <span class="file-name" id="fileName"></span>
+  <span class="spacer"></span>
+  <div class="page-nav" id="pageNav" hidden>
+    <button class="btn icon" id="prevPage" aria-label="Previous page">‹</button>
+    <span id="pageLabel">1 / 1</span>
+    <button class="btn icon" id="nextPage" aria-label="Next page">›</button>
+  </div>
+  <div class="sep" aria-hidden="true"></div>
+  <button class="btn icon" id="undoBtn" aria-label="Undo" disabled>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+  </button>
+  <button class="btn icon" id="redoBtn" aria-label="Redo" disabled>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
+  </button>
+  <div class="sep" aria-hidden="true"></div>
+  <button class="btn icon" id="zoomOut" aria-label="Zoom out">−</button>
+  <span class="zoom-label" id="zoomLabel">100%</span>
+  <button class="btn icon" id="zoomIn" aria-label="Zoom in">+</button>
+  <div class="sep" aria-hidden="true"></div>
+  <button class="btn" id="wordCopyBtn" disabled title="Extract the PDF text into an editable Word copy">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 13 1.5 5L12 13l1.5 5L15 13"/></svg>
+    Word copy
+  </button>
+  <button class="btn" id="downloadPng" disabled>Download image</button>
+  <button class="btn primary" id="downloadPdf" disabled>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+    Download PDF
+  </button>
+</div>
+
+<div class="notice" role="note">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+  <span><strong>Use this editor only on documents you own or are authorised to edit.</strong>
+  Everything you add is a visible addition on top of the original — the original text is never changed or hidden. The editable Word copy is clearly marked “Edited copy”.</span>
+</div>
+
+<input type="file" id="fileInput" accept=".pdf,application/pdf,image/*" hidden>
+
+<div class="workspace">
+  <!-- tools -->
+  <nav class="tools" aria-label="Editing tools">
+    <button class="tool active" data-tool="select">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 4 7 17 2.5-7.5L21 11z"/></svg>
+      Select
+    </button>
+    <button class="tool" data-tool="text">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>
+      Text
+    </button>
+    <button class="tool" data-tool="note">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M15 3v6h6"/></svg>
+      Note
+    </button>
+    <button class="tool" data-tool="highlight">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h9l3-3"/><path d="m13 7 4 4L9 19H5v-4z"/><path d="m15 5 4 4"/></svg>
+      Highlight
+    </button>
+    <button class="tool" data-tool="field">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h10"/></svg>
+      Form field
+    </button>
+    <button class="tool" data-tool="signature" id="sigTool">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-8 5-11 6-11 1.6 0-.5 8 1 8 1.2 0 3-6 4.5-6C16 8 15 15 17 15c1.2 0 2.5-2 4-2"/><path d="M3 21h18"/></svg>
+      Signature
+    </button>
+  </nav>
+
+  <!-- stage -->
+  <div class="stage-wrap">
+    <main class="stage" id="stage">
+      <section class="empty" id="emptyState">
+        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6M9 11h2"/></svg>
+        <h1>Add text, notes &amp; signatures to your documents</h1>
+        <p>Open a PDF or image, place your additions exactly where you want them, then download the finished file. You can also drag &amp; drop a file anywhere on this area.</p>
+        <div class="actions">
+          <button class="btn primary" id="openBtn2">Choose PDF or image</button>
+          <button class="btn" id="blankBtn2">Start with a blank page</button>
+        </div>
+        <div class="steps">
+          <div class="step"><b><i>1</i>Open</b><span>Pick a PDF or image from your device. Multi-page PDFs keep all their pages.</span></div>
+          <div class="step"><b><i>2</i>Add</b><span>Text boxes, sticky notes, highlights, form fields, checkboxes and your signature.</span></div>
+          <div class="step"><b><i>3</i>Download</b><span>Save the result as a PDF, an image of the current page, or an editable Word copy of the PDF text.</span></div>
+        </div>
+        <div class="privacy">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          Your files stay in this browser tab — nothing is uploaded anywhere.
+        </div>
+      </section>
+      <div class="page-wrap" id="pageWrap" hidden>
+        <div id="pageHost"></div>
+        <div class="overlay" id="overlay"></div>
+      </div>
+    </main>
+    <div class="thumbs" id="thumbs" aria-label="Pages"></div>
+  </div>
+
+  <!-- properties -->
+  <aside class="props" id="props" aria-label="Properties"></aside>
+</div>
+
+<!-- signature modal -->
+<div class="modal-back" id="sigModal" role="dialog" aria-modal="true" aria-labelledby="sigTitle">
+  <div class="modal">
+    <h2 id="sigTitle">Your signature</h2>
+    <p>Draw with your finger, mouse or stylus — or type your name. The signature is placed on the page as a visible image you can move and resize.</p>
+    <div class="tabs">
+      <button class="chip active" id="sigTabDraw">Draw</button>
+      <button class="chip" id="sigTabType">Type</button>
+    </div>
+    <div id="sigDrawPane">
+      <canvas id="sigCanvas" width="1120" height="400" aria-label="Signature drawing area"></canvas>
+      <div class="sig-row">
+        <span class="hint" style="margin:0">Ink:</span>
+        <div class="swatches" id="sigInks"></div>
+        <span class="spacer"></span>
+        <button class="btn" id="sigClear">Clear</button>
+      </div>
+    </div>
+    <div id="sigTypePane" hidden>
+      <label class="field" for="sigName">Type your name</label>
+      <input type="text" id="sigName" placeholder="e.g. Abhishek Rana" autocomplete="off">
+      <div id="sigPreview" style="font-family:'Segoe Script','Brush Script MT',cursive;font-size:38px;padding:18px 6px 6px;min-height:76px;color:#14202e"></div>
+    </div>
+    <div class="sig-row">
+      <button class="btn" id="sigCancel">Cancel</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="sigUse">Place on page</button>
+    </div>
+  </div>
+</div>
+
+<!-- editable Word copy modal -->
+<div class="modal-back" id="wordModal" role="dialog" aria-modal="true" aria-labelledby="wordTitle">
+  <div class="modal wide">
+    <h2 id="wordTitle">Editable Word copy</h2>
+    <div class="edited-banner">
+      <strong>Edited copy — not the original.</strong>
+      The text below was extracted from your document so you can edit it like a Word file.
+      Layout, images, tables and exact formatting are not preserved, so check the text before using it.
+      Downloads carry this same “Edited copy” marking at the top.
+    </div>
+    <p class="word-meta" id="wordMeta"></p>
+    <label class="field" for="wordText" style="margin-top:0">Document text — click and edit freely</label>
+    <textarea id="wordText" spellcheck="true" placeholder="Extracted text will appear here. You can also type or paste text."></textarea>
+    <div class="word-actions">
+      <button class="btn" id="wordClose">Close</button>
+      <button class="btn" id="wordReset">Reset to extracted text</button>
+      <button class="btn" id="wordCopyTextBtn">Copy text</button>
+      <span class="spacer"></span>
+      <button class="btn" id="wordDownloadTxt">Download .txt</button>
+      <button class="btn primary" id="wordDownloadDoc">Download Word (.doc)</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+if (window.pdfjsLib) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
+
+/* ---------------- state ---------------- */
+var state = {
+  type: null,            // 'pdf' | 'image' | 'blank'
+  fileName: "",
+  pdfDoc: null, pdfBytes: null,
+  image: null, imageMime: "",
+  pages: [],             // {wPt,hPt}
+  page: 0,
+  zoom: 1,
+  tool: "select",
+  items: [],             // annotations, all pages
+  selectedId: null,
+  undoStack: [], redoStack: []
+};
+var uid = 1;
+var TEXT_COLORS = ["#14202e","#0b4f9e","#c0392b","#177245","#6c3483","#b35c00"];
+var HL_COLORS = ["#ffe45c","#9be15d","#ffb3d1","#8fd0ff","#ffc46b"];
+var NOTE_COLORS = ["#fff3a6","#ffd9ec","#d3f2c8","#cfe8ff"];
+var FONTS = [
+  {id:"sans", label:"Sans (Helvetica)", css:"Archivo, Arial, sans-serif"},
+  {id:"serif", label:"Serif (Times)", css:"Georgia, 'Times New Roman', serif"},
+  {id:"mono", label:"Mono (Courier)", css:"'IBM Plex Mono', 'Courier New', monospace"}
+];
+
+var stage=$("stage"), pageWrap=$("pageWrap"), pageHost=$("pageHost"),
+    overlay=$("overlay"), props=$("props"), toastEl=$("toast");
+var toastTimer=null;
+function toast(msg){
+  toastEl.textContent=msg; toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){toastEl.classList.remove("show");},3200);
+}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function hexRgb(hex){
+  var n=parseInt(hex.replace("#",""),16);
+  return {r:((n>>16)&255)/255,g:((n>>8)&255)/255,b:(n&255)/255};
+}
+function currentPage(){ return state.pages[state.page] || {wPt:595,hPt:842}; }
+function displayWidth(){
+  var avail = Math.max(280, stage.clientWidth - 40);
+  return Math.min(880, avail) * state.zoom;
+}
+function scalePx(){ return displayWidth() / currentPage().wPt; } // px per pt
+
+/* ---------------- history ---------------- */
+function snapshot(){ return JSON.stringify(state.items); }
+function pushHistory(){
+  state.undoStack.push(snapshot());
+  if (state.undoStack.length>60) state.undoStack.shift();
+  state.redoStack.length=0;
+  syncHistoryButtons();
+}
+function syncHistoryButtons(){
+  $("undoBtn").disabled = !state.undoStack.length;
+  $("redoBtn").disabled = !state.redoStack.length;
+}
+function undo(){
+  if(!state.undoStack.length) return;
+  state.redoStack.push(snapshot());
+  state.items = JSON.parse(state.undoStack.pop());
+  state.selectedId=null; syncHistoryButtons(); renderOverlay(); renderProps();
+}
+function redo(){
+  if(!state.redoStack.length) return;
+  state.undoStack.push(snapshot());
+  state.items = JSON.parse(state.redoStack.pop());
+  state.selectedId=null; syncHistoryButtons(); renderOverlay(); renderProps();
+}
+$("undoBtn").addEventListener("click",undo);
+$("redoBtn").addEventListener("click",redo);
+
+/* ---------------- tools ---------------- */
+function setTool(tool){
+  state.tool=tool;
+  document.querySelectorAll(".tool").forEach(function(b){
+    b.classList.toggle("active", b.dataset.tool===tool);
+  });
+  overlay.classList.toggle("tool-place", tool!=="select");
+  renderProps();
+}
+document.querySelectorAll(".tool").forEach(function(b){
+  b.addEventListener("click",function(){
+    if(!state.type){ toast("Open a file or start with a blank page first."); return; }
+    if(b.dataset.tool==="signature"){ openSigModal(); return; }
+    setTool(b.dataset.tool);
+  });
+});
+
+/* ---------------- file loading ---------------- */
+$("openBtn").addEventListener("click",function(){$("fileInput").click();});
+$("openBtn2").addEventListener("click",function(){$("fileInput").click();});
+$("blankBtn").addEventListener("click",startBlank);
+$("blankBtn2").addEventListener("click",startBlank);
+$("fileInput").addEventListener("change",function(e){
+  if(e.target.files[0]) loadFile(e.target.files[0]);
+  e.target.value="";
+});
+["dragenter","dragover"].forEach(function(ev){
+  stage.addEventListener(ev,function(e){e.preventDefault();stage.classList.add("dragover");});
+});
+["dragleave","drop"].forEach(function(ev){
+  stage.addEventListener(ev,function(e){e.preventDefault();stage.classList.remove("dragover");});
+});
+stage.addEventListener("drop",function(e){
+  var f=e.dataTransfer.files && e.dataTransfer.files[0];
+  if(f) loadFile(f);
+});
+
+function resetDoc(){
+  state.items=[]; state.selectedId=null; state.page=0; state.zoom=1;
+  state.undoStack=[]; state.redoStack=[]; syncHistoryButtons();
+  $("zoomLabel").textContent="100%";
+  $("emptyState").hidden=true; pageWrap.hidden=false;
+  $("downloadPdf").disabled=false; $("downloadPng").disabled=false;
+  $("wordCopyBtn").disabled=false; wordCache=null; wordOriginal="";
+}
+function afterLoad(){
+  $("fileName").textContent=state.fileName;
+  $("pageNav").hidden = state.pages.length<2;
+  updatePageLabel(); buildThumbs(); renderPage(); setTool("select");
+}
+function updatePageLabel(){
+  $("pageLabel").textContent=(state.page+1)+" / "+state.pages.length;
+  $("prevPage").disabled=state.page<=0;
+  $("nextPage").disabled=state.page>=state.pages.length-1;
+  document.querySelectorAll(".thumb").forEach(function(t,i){
+    t.classList.toggle("active",i===state.page);
+  });
+}
+$("prevPage").addEventListener("click",function(){gotoPage(state.page-1);});
+$("nextPage").addEventListener("click",function(){gotoPage(state.page+1);});
+function gotoPage(i){
+  state.page=clamp(i,0,state.pages.length-1);
+  state.selectedId=null; updatePageLabel(); renderPage();
+}
+
+function loadFile(file){
+  var isPdf = file.type==="application/pdf" || /\.pdf$/i.test(file.name);
+  var isImg = /^image\//.test(file.type);
+  if(!isPdf && !isImg){ toast("Please choose a PDF or an image file."); return; }
+  state.fileName=file.name.replace(/\.[^.]+$/,"");
+  if(isPdf){
+    if(!window.pdfjsLib){ toast("PDF viewer could not load. Check your connection and reload."); return; }
+    file.arrayBuffer().then(function(buf){
+      state.pdfBytes=buf.slice(0);
+      return pdfjsLib.getDocument({data:buf}).promise;
+    }).then(function(doc){
+      state.type="pdf"; state.pdfDoc=doc; state.image=null;
+      state.pages=[];
+      var chain=Promise.resolve();
+      var collect=function(p){ return doc.getPage(p).then(function(pg){
+        var vp=pg.getViewport({scale:1});
+        state.pages.push({wPt:vp.width,hPt:vp.height});
+      });};
+      for(var i=1;i<=doc.numPages;i++)(function(p){chain=chain.then(function(){return collect(p);});})(i);
+      return chain;
+    }).then(function(){
+      resetDoc(); afterLoad();
+      toast("PDF opened — "+state.pages.length+(state.pages.length===1?" page.":" pages."));
+    }).catch(function(err){
+      toast(err && err.name==="PasswordException"
+        ? "This PDF is password-protected, so it cannot be opened here."
+        : "That PDF could not be opened. It may be damaged.");
+    });
+  } else {
+    var url=URL.createObjectURL(file);
+    var img=new Image();
+    img.onload=function(){
+      state.type="image"; state.pdfDoc=null; state.pdfBytes=null;
+      state.image=img; state.imageMime=file.type;
+      // treat image pixels at 96dpi -> points
+      state.pages=[{wPt:img.naturalWidth*0.75, hPt:img.naturalHeight*0.75}];
+      resetDoc(); afterLoad();
+      toast("Image opened. Pick a tool and tap the image to add.");
+    };
+    img.onerror=function(){ toast("That image could not be opened."); };
+    img.src=url;
+  }
+}
+function startBlank(){
+  state.type="blank"; state.pdfDoc=null; state.pdfBytes=null; state.image=null;
+  state.fileName="blank-page";
+  state.pages=[{wPt:595.28,hPt:841.89}]; // A4
+  resetDoc(); afterLoad();
+  toast("Blank A4 page ready. Pick the Text tool and tap the page.");
+}
+
+/* ---------------- page rendering ---------------- */
+var renderToken=0;
+function renderPage(){
+  if(!state.type) return;
+  var token=++renderToken;
+  var pg=currentPage(), w=displayWidth(), h=w*pg.hPt/pg.wPt;
+  pageWrap.style.width=w+"px";
+  pageWrap.style.height=h+"px";
+  pageHost.innerHTML="";
+  if(state.type==="pdf"){
+    var canvas=document.createElement("canvas");
+    canvas.className="page-canvas";
+    pageHost.appendChild(canvas);
+    state.pdfDoc.getPage(state.page+1).then(function(page){
+      if(token!==renderToken) return;
+      var dpr=Math.min(2,window.devicePixelRatio||1);
+      var vp=page.getViewport({scale:(w/pg.wPt)*dpr});
+      canvas.width=vp.width; canvas.height=vp.height;
+      canvas.style.height=h+"px";
+      return page.render({canvasContext:canvas.getContext("2d"),viewport:vp}).promise;
+    }).catch(function(){});
+  } else if(state.type==="image"){
+    var img=document.createElement("img");
+    img.className="page-img"; img.alt="Your document page";
+    img.src=state.image.src; img.style.height=h+"px";
+    pageHost.appendChild(img);
+  } else {
+    var blank=document.createElement("canvas");
+    blank.className="page-canvas"; blank.width=595; blank.height=842;
+    blank.style.height=h+"px";
+    var ctx=blank.getContext("2d");
+    ctx.fillStyle="#ffffff"; ctx.fillRect(0,0,595,842);
+    pageHost.appendChild(blank);
+  }
+  renderOverlay();
+}
+function buildThumbs(){
+  var host=$("thumbs"); host.innerHTML="";
+  host.classList.toggle("show", state.type==="pdf" && state.pages.length>1);
+  if(state.type!=="pdf" || state.pages.length<2) return;
+  state.pages.forEach(function(pg,i){
+    var btn=document.createElement("button");
+    btn.className="thumb"; btn.setAttribute("aria-label","Go to page "+(i+1));
+    var c=document.createElement("canvas");
+    btn.appendChild(c);
+    var s=document.createElement("span"); s.textContent=i+1; btn.appendChild(s);
+    btn.addEventListener("click",function(){gotoPage(i);});
+    host.appendChild(btn);
+    state.pdfDoc.getPage(i+1).then(function(page){
+      var vp=page.getViewport({scale:108/pg.wPt});
+      c.width=vp.width; c.height=vp.height;
+      return page.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
+    }).catch(function(){});
+  });
+}
+
+/* zoom */
+function setZoom(z){
+  state.zoom=clamp(Math.round(z*10)/10,0.4,2.5);
+  $("zoomLabel").textContent=Math.round(state.zoom*100)+"%";
+  renderPage();
+}
+$("zoomIn").addEventListener("click",function(){setZoom(state.zoom+0.2);});
+$("zoomOut").addEventListener("click",function(){setZoom(state.zoom-0.2);});
+var resizeTimer=null;
+window.addEventListener("resize",function(){
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(function(){ if(state.type) renderPage(); },180);
+});
+
+/* ---------------- annotations ---------------- */
+function pageItems(){ return state.items.filter(function(it){return it.page===state.page;}); }
+function findItem(id){ return state.items.filter(function(it){return it.id===id;})[0]; }
+function selected(){ return findItem(state.selectedId); }
+
+function addItem(item, selectIt){
+  pushHistory();
+  item.id=uid++; item.page=state.page;
+  state.items.push(item);
+  if(selectIt!==false) state.selectedId=item.id;
+  renderOverlay(); renderProps();
+  return item;
+}
+function deleteItem(id){
+  pushHistory();
+  state.items=state.items.filter(function(it){return it.id!==id;});
+  if(state.selectedId===id) state.selectedId=null;
+  renderOverlay(); renderProps();
+  toast("Removed. Undo brings it back.");
+}
+
+var KIND_LABEL={text:"Text",note:"Note",highlight:"Highlight",field:"Field",signature:"Signature",checkbox:"Checkbox"};
+
+function renderOverlay(){
+  overlay.innerHTML="";
+  if(!state.type) return;
+  var sp=scalePx();
+  pageItems().forEach(function(it){
+    var el=document.createElement("div");
+    el.className="item item-"+it.type+(it.id===state.selectedId?" selected":"");
+    el.dataset.id=it.id;
+    el.style.left=(it.x*100)+"%"; el.style.top=(it.y*100)+"%";
+    el.style.width=(it.w*100)+"%";
+    if(it.type!=="text" && it.type!=="note" && it.type!=="field" && it.type!=="checkbox")
+      el.style.height=(it.h*100)+"%";
+
+    var grip=document.createElement("div");
+    grip.className="grip"; grip.textContent="⠿ "+KIND_LABEL[it.type];
+    grip.dataset.role="grip";
+    el.appendChild(grip);
+
+    if(it.type==="text"||it.type==="note"){
+      var body=document.createElement("div");
+      body.textContent=it.text;
+      body.style.fontSize=(it.fontSize*sp)+"px";
+      body.style.color=it.color;
+      body.style.fontWeight=it.bold?"700":"400";
+      body.style.fontFamily=fontCss(it.font);
+      if(it.type==="note") body.style.background=it.bg;
+      el.appendChild(body);
+      el.classList.remove("item-text","item-note");
+      body.className = it.type==="text" ? "item-text" : "item-note";
+      body.dataset.role="body";
+    } else if(it.type==="highlight"){
+      el.style.background=it.color;
+      el.style.opacity=it.opacity;
+    } else if(it.type==="field"){
+      var lab=document.createElement("div"); lab.className="flabel"; lab.textContent=it.label;
+      var val=document.createElement("div"); val.className="fvalue";
+      val.textContent=it.text||" ";
+      val.style.fontSize=(it.fontSize*sp)+"px"; val.style.color=it.color;
+      val.style.fontFamily=fontCss(it.font); val.style.fontWeight=it.bold?"700":"400";
+      el.appendChild(lab); el.appendChild(val);
+    } else if(it.type==="signature"){
+      var im=document.createElement("img");
+      im.src=it.dataUrl; im.alt="Signature";
+      el.appendChild(im);
+    } else if(it.type==="checkbox"){
+      var box=document.createElement("span"); box.className="box";
+      var bs=Math.max(14,it.fontSize*sp*1.05);
+      box.style.width=bs+"px"; box.style.height=bs+"px"; box.style.fontSize=(bs*0.85)+"px";
+      box.textContent=it.checked?"✓":"";
+      var cl=document.createElement("span"); cl.className="clabel";
+      cl.textContent=it.text; cl.style.fontSize=(it.fontSize*sp)+"px"; cl.style.color=it.color;
+      el.appendChild(box); el.appendChild(cl);
+    }
+
+    var rz=document.createElement("div");
+    rz.className="resize"; rz.dataset.role="resize";
+    el.appendChild(rz);
+    overlay.appendChild(el);
+  });
+}
+function fontCss(id){
+  var f=FONTS.filter(function(x){return x.id===id;})[0]||FONTS[0];
+  return f.css;
+}
+
+/* pointer interaction on overlay */
+var drag=null;
+function overlayPos(e){
+  var r=overlay.getBoundingClientRect();
+  return {x:clamp((e.clientX-r.left)/r.width,0,1), y:clamp((e.clientY-r.top)/r.height,0,1), r:r};
+}
+overlay.addEventListener("pointerdown",function(e){
+  if(!state.type) return;
+  var itemEl=e.target.closest(".item");
+  var pos=overlayPos(e);
+
+  if(state.tool!=="select" && !itemEl){
+    e.preventDefault();
+    if(state.tool==="text"||state.tool==="note"){
+      var isNote=state.tool==="note";
+      var it=addItem({type:state.tool,x:pos.x,y:pos.y,w:isNote?0.34:0.4,h:0.06,
+        text:isNote?"Write your note…":"Type here",fontSize:16,color:"#14202e",
+        bold:false,font:"sans",bg:"#fff3a6"});
+      setTool("select"); focusItemText(it.id);
+    } else if(state.tool==="field"){
+      var f=addItem({type:"field",x:pos.x,y:pos.y,w:0.42,h:0.07,label:"Field",text:"",
+        fontSize:15,color:"#14202e",bold:false,font:"sans"});
+      setTool("select");
+      var inp=$("propText"); if(inp) inp.focus();
+    } else if(state.tool==="highlight"){
+      drag={mode:"highlight",startX:pos.x,startY:pos.y};
+      var t=document.createElement("div"); t.className="temp-rect"; t.id="tempRect";
+      t.style.background=HL_COLORS[0]; t.style.opacity=".45";
+      overlay.appendChild(t);
+      overlay.setPointerCapture(e.pointerId);
+    }
+    return;
+  }
+
+  if(itemEl){
+    var id=+itemEl.dataset.id, item=findItem(id);
+    if(!item) return;
+    var role=e.target.dataset && e.target.dataset.role;
+    var wasSelected=state.selectedId===id;
+    state.selectedId=id; renderOverlay(); renderProps();
+    if(item.type==="checkbox" && role!=="grip" && role!=="resize"){
+      pushHistory(); item.checked=!item.checked; renderOverlay(); renderProps();
+      return;
+    }
+    e.preventDefault();
+    var el=overlay.querySelector('.item[data-id="'+id+'"]');
+    drag={
+      mode: role==="resize" ? "resize" : "move",
+      id:id, startX:pos.x, startY:pos.y,
+      orig:{x:item.x,y:item.y,w:item.w,h:item.h},
+      el:el, moved:false, historyPushed:false
+    };
+    overlay.setPointerCapture(e.pointerId);
+    if(!wasSelected && (item.type==="text"||item.type==="note")){/* select first, edit on double tap */}
+  } else {
+    state.selectedId=null; renderOverlay(); renderProps();
+  }
+});
+overlay.addEventListener("pointermove",function(e){
+  if(!drag) return;
+  var pos=overlayPos(e);
+  if(drag.mode==="highlight"){
+    var t=$("tempRect"); if(!t) return;
+    var x=Math.min(drag.startX,pos.x), y=Math.min(drag.startY,pos.y);
+    var w=Math.abs(pos.x-drag.startX), h=Math.abs(pos.y-drag.startY);
+    t.style.left=(x*100)+"%"; t.style.top=(y*100)+"%";
+    t.style.width=(w*100)+"%"; t.style.height=(h*100)+"%";
+    drag.rect={x:x,y:y,w:w,h:h};
+    return;
+  }
+  var item=findItem(drag.id); if(!item) return;
+  var dx=pos.x-drag.startX, dy=pos.y-drag.startY;
+  if(Math.abs(dx)+Math.abs(dy)>0.002 && !drag.historyPushed){
+    pushHistory(); drag.historyPushed=true; drag.moved=true;
+  }
+  if(drag.mode==="move"){
+    item.x=clamp(drag.orig.x+dx,0,1-item.w*0.3);
+    item.y=clamp(drag.orig.y+dy,0,0.985);
+  } else {
+    item.w=clamp(drag.orig.w+dx,0.05,1-item.x);
+    if(item.type==="highlight"||item.type==="signature")
+      item.h=clamp(drag.orig.h+dy,0.015,1-item.y);
+  }
+  if(drag.el){
+    drag.el.style.left=(item.x*100)+"%"; drag.el.style.top=(item.y*100)+"%";
+    drag.el.style.width=(item.w*100)+"%";
+    if(item.type==="highlight"||item.type==="signature")
+      drag.el.style.height=(item.h*100)+"%";
+  }
+});
+function endDrag(){
+  if(!drag) return;
+  if(drag.mode==="highlight"){
+    var r=drag.rect;
+    var t=$("tempRect"); if(t) t.remove();
+    if(!r || r.w<0.02 || r.h<0.008)
+      r={x:drag.startX,y:drag.startY,w:0.4,h:0.035};
+    addItem({type:"highlight",x:r.x,y:r.y,w:r.w,h:r.h,color:HL_COLORS[0],opacity:0.45});
+    setTool("select");
+  } else if(drag.moved){
+    renderOverlay();
+  }
+  drag=null;
+}
+overlay.addEventListener("pointerup",endDrag);
+overlay.addEventListener("pointercancel",endDrag);
+
+overlay.addEventListener("dblclick",function(e){
+  var itemEl=e.target.closest(".item");
+  if(!itemEl) return;
+  var item=findItem(+itemEl.dataset.id);
+  if(item && (item.type==="text"||item.type==="note")) focusItemText(item.id);
+});
+function focusItemText(id){
+  var el=overlay.querySelector('.item[data-id="'+id+'"] [data-role="body"]');
+  if(!el) return;
+  el.contentEditable="true"; el.focus();
+  var range=document.createRange(); range.selectNodeContents(el);
+  var sel=window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+  el.addEventListener("blur",function handler(){
+    el.removeEventListener("blur",handler);
+    el.contentEditable="false";
+    var item=findItem(id);
+    if(item && el.textContent!==item.text){
+      pushHistory(); item.text=el.textContent;
+    }
+    renderOverlay(); renderProps();
+  });
+}
+
+/* keyboard */
+document.addEventListener("keydown",function(e){
+  var typing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)
+             || document.activeElement.isContentEditable;
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z"){ e.preventDefault(); e.shiftKey?redo():undo(); return; }
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="y"){ e.preventDefault(); redo(); return; }
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="s"){
+    e.preventDefault(); if(state.type) downloadPdf(); return;
+  }
+  if(typing) return;
+  if((e.key==="Delete"||e.key==="Backspace") && state.selectedId!=null){
+    e.preventDefault(); deleteItem(state.selectedId);
+  }
+});
+
+/* ---------------- properties panel ---------------- */
+function swatchRow(colors,current,attr){
+  return '<div class="swatches">'+colors.map(function(c){
+    return '<button class="swatch'+(c.toLowerCase()===String(current).toLowerCase()?" active":"")+
+      '" style="background:'+c+'" data-'+attr+'="'+c+'" aria-label="Colour '+c+'"></button>';
+  }).join("")+'<input type="color" class="propColorPick" value="'+esc(current)+'" aria-label="Custom colour"></div>';
+}
+function renderProps(){
+  var it=selected();
+  if(!state.type){
+    props.innerHTML="<h2>How it works</h2>"+
+      '<p class="hint">Open a PDF or image, or start with a blank page. Then use the tools to add text, notes, highlights, form fields and your signature.</p>'+
+      '<p class="hint">Every addition stays visible on top of the original document, and you can move, resize, undo or delete it before downloading.</p>'+
+      '<p class="hint">For a PDF, <b>Word copy</b> extracts its text into an editable copy you can change and download as a Word (.doc) or text file.</p>';
+    return;
+  }
+  if(!it){
+    var toolHints={
+      select:"Tap any addition on the page to edit it. Drag to move it, drag the round handle to resize, double-tap text to type in place.",
+      text:"Tap anywhere on the page to place a text box there.",
+      note:"Tap anywhere on the page to place a sticky note there.",
+      highlight:"Drag across the words you want to highlight.",
+      field:"Tap on the page to place a form field, or use a ready-made field below.",
+      signature:"Draw or type your signature, then place it on the page."
+    };
+    var list=pageItems();
+    props.innerHTML="<h2>"+esc(toolHints[state.tool]?"Tool":"")+"</h2>"+
+      '<p class="hint">'+esc(toolHints[state.tool]||"")+"</p>"+
+      "<h3>Quick form fields</h3>"+
+      '<div class="quick-grid">'+
+        ["Name","Date","Phone","Email","Address","City"].map(function(l){
+          return '<button class="btn" data-quickfield="'+l+'">+ '+l+"</button>";
+        }).join("")+
+        '<button class="btn" data-quickcheck="I agree">+ Checkbox</button>'+
+        '<button class="btn" id="quickSig">+ Signature</button>'+
+      "</div>"+
+      "<h3>Editable Word copy</h3>"+
+      '<p class="hint">Extract this document’s text, edit it like a Word file, then download it as .doc or .txt. The copy is clearly marked “Edited copy”.</p>'+
+      '<button class="btn primary word-cta" id="propsWordCopy">Make editable Word copy</button>'+
+      "<h3>On this page ("+list.length+")</h3>"+
+      (list.length
+        ? '<div class="anno-list">'+list.map(function(x){
+            var label=x.type==="field"?x.label+": "+(x.text||"—")
+              : x.type==="highlight"?"Highlight"
+              : x.type==="signature"?"Signature"
+              : (x.text||KIND_LABEL[x.type]);
+            return '<button class="anno-row" data-select="'+x.id+'"><span class="kind">'+
+              KIND_LABEL[x.type]+'</span><span class="txt">'+esc(label)+
+              '</span><span class="del" data-del="'+x.id+'" title="Delete">✕</span></button>';
+          }).join("")+"</div>"
+        : '<p class="hint">Nothing added on this page yet.</p>')+
+      (state.items.length
+        ? '<div class="prop-actions"><button class="btn danger" id="clearAll">Remove all additions</button></div>'
+        : "");
+    props.querySelectorAll("[data-quickfield]").forEach(function(b){
+      b.addEventListener("click",function(){
+        var n=pageItems().length;
+        addItem({type:"field",x:0.1,y:clamp(0.12+n*0.09,0,0.85),w:0.55,h:0.07,
+          label:b.dataset.quickfield,text:b.dataset.quickfield==="Date"?todayStr():"",
+          fontSize:15,color:"#14202e",bold:false,font:"sans"});
+        var inp=$("propText"); if(inp){inp.focus();inp.select();}
+      });
+    });
+    props.querySelectorAll("[data-quickcheck]").forEach(function(b){
+      b.addEventListener("click",function(){
+        var n=pageItems().length;
+        addItem({type:"checkbox",x:0.1,y:clamp(0.12+n*0.09,0,0.88),w:0.6,h:0.05,
+          text:b.dataset.quickcheck,checked:false,fontSize:15,color:"#14202e"});
+      });
+    });
+    var qs=$("quickSig"); if(qs) qs.addEventListener("click",openSigModal);
+    var pwc=$("propsWordCopy"); if(pwc) pwc.addEventListener("click",openWordCopy);
+    props.querySelectorAll("[data-select]").forEach(function(b){
+      b.addEventListener("click",function(e){
+        if(e.target.dataset.del){ deleteItem(+e.target.dataset.del); return; }
+        state.selectedId=+b.dataset.select; renderOverlay(); renderProps();
+      });
+    });
+    var ca=$("clearAll");
+    if(ca) ca.addEventListener("click",function(){
+      pushHistory(); state.items=[]; state.selectedId=null;
+      renderOverlay(); renderProps(); toast("All additions removed. Undo brings them back.");
+    });
+    return;
+  }
+
+  /* selected item editor */
+  var html="<h2>"+KIND_LABEL[it.type]+"</h2>";
+  if(it.type==="text"||it.type==="note"||it.type==="checkbox"){
+    html+='<label class="field" for="propText">'+(it.type==="checkbox"?"Checkbox label":"Text")+"</label>"+
+      '<textarea id="propText">'+esc(it.text)+"</textarea>";
+  }
+  if(it.type==="field"){
+    html+='<label class="field" for="propLabel">Field label</label>'+
+      '<input type="text" id="propLabel" value="'+esc(it.label)+'">'+
+      '<label class="field" for="propText">Your answer</label>'+
+      '<textarea id="propText" placeholder="Type the answer here">'+esc(it.text)+"</textarea>";
+  }
+  if(it.type==="checkbox"){
+    html+='<label class="field">State</label><div class="toggle-row">'+
+      '<button class="chip'+(it.checked?" active":"")+'" id="propChecked">'+
+      (it.checked?"✓ Checked":"☐ Unchecked")+"</button></div>";
+  }
+  if(it.type==="text"||it.type==="note"||it.type==="field"||it.type==="checkbox"){
+    html+='<label class="field" for="propSize">Font size</label>'+
+      '<div class="range-row"><input type="range" id="propSize" min="9" max="54" step="1" value="'+it.fontSize+'">'+
+      '<output id="propSizeOut">'+it.fontSize+" pt</output></div>";
+  }
+  if(it.type==="text"||it.type==="note"||it.type==="field"){
+    html+='<label class="field" for="propFont">Font</label>'+
+      '<select id="propFont">'+FONTS.map(function(f){
+        return '<option value="'+f.id+'"'+(f.id===it.font?" selected":"")+">"+f.label+"</option>";
+      }).join("")+"</select>"+
+      '<label class="field">Style</label><div class="toggle-row">'+
+      '<button class="chip'+(it.bold?" active":"")+'" id="propBold"><b>Bold</b></button></div>';
+  }
+  if(it.type==="highlight"){
+    html+='<label class="field">Highlight colour</label>'+swatchRow(HL_COLORS,it.color,"hlcolor")+
+      '<label class="field" for="propOpacity">Strength</label>'+
+      '<div class="range-row"><input type="range" id="propOpacity" min="15" max="80" step="5" value="'+
+      Math.round(it.opacity*100)+'"><output id="propOpacityOut">'+Math.round(it.opacity*100)+"%</output></div>";
+  } else if(it.type==="note"){
+    html+='<label class="field">Note colour</label>'+swatchRow(NOTE_COLORS,it.bg,"notecolor")+
+      '<label class="field">Text colour</label>'+swatchRow(TEXT_COLORS,it.color,"textcolor");
+  } else if(it.type!=="signature"){
+    html+='<label class="field">Text colour</label>'+swatchRow(TEXT_COLORS,it.color,"textcolor");
+  }
+  if(it.type==="signature"){
+    html+='<p class="hint">Drag to move your signature. Drag the round handle to resize it.</p>'+
+      '<div class="prop-actions"><button class="btn" id="propResign">Draw again</button></div>';
+  }
+  html+='<div class="prop-actions">'+
+    '<button class="btn" id="propDup">Duplicate</button>'+
+    '<button class="btn danger" id="propDelete">Delete</button></div>'+
+    '<p class="hint" style="margin-top:12px">Page '+(it.page+1)+" · drag on the page to move"+
+    (it.type==="text"||it.type==="note"?" · double-tap to type in place":"")+"</p>";
+  props.innerHTML=html;
+
+  var textEl=$("propText");
+  if(textEl){
+    var before=null;
+    textEl.addEventListener("focus",function(){before=snapshot();});
+    textEl.addEventListener("input",function(){
+      it.text=textEl.value; renderOverlay();
+    });
+    textEl.addEventListener("change",function(){
+      if(before && before!==snapshot()){
+        state.undoStack.push(before); state.redoStack.length=0; syncHistoryButtons();
+      }
+    });
+  }
+  var labelEl=$("propLabel");
+  if(labelEl){
+    var beforeLabel=null;
+    labelEl.addEventListener("focus",function(){beforeLabel=snapshot();});
+    labelEl.addEventListener("input",function(){it.label=labelEl.value;renderOverlay();});
+    labelEl.addEventListener("change",function(){
+      if(beforeLabel && beforeLabel!==snapshot()){
+        state.undoStack.push(beforeLabel); state.redoStack.length=0; syncHistoryButtons();
+      }
+    });
+  }
+  var sizeEl=$("propSize");
+  if(sizeEl){
+    var beforeSize=null;
+    sizeEl.addEventListener("focus",function(){beforeSize=snapshot();});
+    sizeEl.addEventListener("pointerdown",function(){beforeSize=snapshot();});
+    sizeEl.addEventListener("input",function(){
+      it.fontSize=+sizeEl.value; $("propSizeOut").textContent=sizeEl.value+" pt"; renderOverlay();
+    });
+    sizeEl.addEventListener("change",function(){
+      if(beforeSize && beforeSize!==snapshot()){
+        state.undoStack.push(beforeSize); state.redoStack.length=0; syncHistoryButtons();
+      }
+    });
+  }
+  var fontEl=$("propFont");
+  if(fontEl) fontEl.addEventListener("change",function(){
+    pushHistory(); it.font=fontEl.value; renderOverlay();
+  });
+  var boldEl=$("propBold");
+  if(boldEl) boldEl.addEventListener("click",function(){
+    pushHistory(); it.bold=!it.bold; renderOverlay(); renderProps();
+  });
+  var chkEl=$("propChecked");
+  if(chkEl) chkEl.addEventListener("click",function(){
+    pushHistory(); it.checked=!it.checked; renderOverlay(); renderProps();
+  });
+  var opEl=$("propOpacity");
+  if(opEl){
+    var beforeOp=null;
+    opEl.addEventListener("focus",function(){beforeOp=snapshot();});
+    opEl.addEventListener("pointerdown",function(){beforeOp=snapshot();});
+    opEl.addEventListener("input",function(){
+      it.opacity=+opEl.value/100; $("propOpacityOut").textContent=opEl.value+"%"; renderOverlay();
+    });
+    opEl.addEventListener("change",function(){
+      if(beforeOp && beforeOp!==snapshot()){
+        state.undoStack.push(beforeOp); state.redoStack.length=0; syncHistoryButtons();
+      }
+    });
+  }
+  props.querySelectorAll("[data-textcolor]").forEach(function(b){
+    b.addEventListener("click",function(){pushHistory();it.color=b.dataset.textcolor;renderOverlay();renderProps();});
+  });
+  props.querySelectorAll("[data-hlcolor]").forEach(function(b){
+    b.addEventListener("click",function(){pushHistory();it.color=b.dataset.hlcolor;renderOverlay();renderProps();});
+  });
+  props.querySelectorAll("[data-notecolor]").forEach(function(b){
+    b.addEventListener("click",function(){pushHistory();it.bg=b.dataset.notecolor;renderOverlay();renderProps();});
+  });
+  props.querySelectorAll(".propColorPick").forEach(function(pick,idx){
+    var beforePick=null;
+    pick.addEventListener("focus",function(){beforePick=snapshot();});
+    pick.addEventListener("input",function(){
+      if(it.type==="note" && idx===0) it.bg=pick.value;
+      else it.color=pick.value;
+      renderOverlay();
+    });
+    pick.addEventListener("change",function(){
+      if(beforePick && beforePick!==snapshot()){
+        state.undoStack.push(beforePick); state.redoStack.length=0; syncHistoryButtons();
+      }
+      renderProps();
+    });
+  });
+  var resign=$("propResign");
+  if(resign) resign.addEventListener("click",function(){ openSigModal(it.id); });
+  $("propDup").addEventListener("click",function(){
+    var copy=JSON.parse(JSON.stringify(it));
+    copy.x=clamp(copy.x+0.03,0,0.9); copy.y=clamp(copy.y+0.03,0,0.92);
+    addItem(copy);
+  });
+  $("propDelete").addEventListener("click",function(){ deleteItem(it.id); });
+}
+function todayStr(){
+  var d=new Date();
+  function p(n){return (n<10?"0":"")+n;}
+  return p(d.getDate())+"/"+p(d.getMonth()+1)+"/"+d.getFullYear();
+}
+
+/* ---------------- signature pad ---------------- */
+var sigReplaceId=null, sigInk="#14202e", sigDrawn=false, sigMode="draw";
+var sigCanvas=$("sigCanvas"), sigCtx=sigCanvas.getContext("2d");
+sigCtx.lineWidth=4.5; sigCtx.lineCap="round"; sigCtx.lineJoin="round";
+(function buildInks(){
+  var host=$("sigInks");
+  ["#14202e","#0b4f9e","#c0392b"].forEach(function(c){
+    var b=document.createElement("button");
+    b.className="swatch"+(c===sigInk?" active":"");
+    b.style.background=c; b.setAttribute("aria-label","Ink "+c);
+    b.addEventListener("click",function(){
+      sigInk=c;
+      host.querySelectorAll(".swatch").forEach(function(x){x.classList.toggle("active",x===b);});
+    });
+    host.appendChild(b);
+  });
+})();
+function openSigModal(replaceId){
+  if(!state.type){ toast("Open a file or start with a blank page first."); return; }
+  sigReplaceId=replaceId||null;
+  $("sigModal").classList.add("show");
+}
+function closeSigModal(){ $("sigModal").classList.remove("show"); }
+$("sigCancel").addEventListener("click",closeSigModal);
+$("sigModal").addEventListener("click",function(e){ if(e.target===this) closeSigModal(); });
+$("sigTabDraw").addEventListener("click",function(){setSigMode("draw");});
+$("sigTabType").addEventListener("click",function(){setSigMode("type");});
+function setSigMode(m){
+  sigMode=m;
+  $("sigTabDraw").classList.toggle("active",m==="draw");
+  $("sigTabType").classList.toggle("active",m==="type");
+  $("sigDrawPane").hidden=m!=="draw";
+  $("sigTypePane").hidden=m!=="type";
+  if(m==="type") $("sigName").focus();
+}
+$("sigName").addEventListener("input",function(){
+  $("sigPreview").textContent=this.value;
+  $("sigPreview").style.color=sigInk;
+});
+$("sigClear").addEventListener("click",function(){
+  sigCtx.clearRect(0,0,sigCanvas.width,sigCanvas.height); sigDrawn=false;
+});
+var sigDrawing=false, sigLast=null;
+function sigPos(e){
+  var r=sigCanvas.getBoundingClientRect();
+  return {x:(e.clientX-r.left)*sigCanvas.width/r.width,
+          y:(e.clientY-r.top)*sigCanvas.height/r.height};
+}
+sigCanvas.addEventListener("pointerdown",function(e){
+  e.preventDefault(); sigDrawing=true; sigLast=sigPos(e);
+  sigCanvas.setPointerCapture(e.pointerId);
+  sigCtx.strokeStyle=sigInk;
+  sigCtx.beginPath(); sigCtx.moveTo(sigLast.x,sigLast.y);
+  sigCtx.lineTo(sigLast.x+0.1,sigLast.y+0.1); sigCtx.stroke();
+  sigDrawn=true;
+});
+sigCanvas.addEventListener("pointermove",function(e){
+  if(!sigDrawing) return;
+  var p=sigPos(e);
+  sigCtx.strokeStyle=sigInk;
+  sigCtx.beginPath(); sigCtx.moveTo(sigLast.x,sigLast.y); sigCtx.lineTo(p.x,p.y); sigCtx.stroke();
+  sigLast=p;
+});
+["pointerup","pointercancel"].forEach(function(ev){
+  sigCanvas.addEventListener(ev,function(){sigDrawing=false;});
+});
+function trimmedSignature(){
+  // crop empty margins so the placed signature is tight
+  var w=sigCanvas.width,h=sigCanvas.height;
+  var data=sigCtx.getImageData(0,0,w,h).data;
+  var minX=w,minY=h,maxX=0,maxY=0,found=false;
+  for(var y=0;y<h;y++)for(var x=0;x<w;x++){
+    if(data[(y*w+x)*4+3]>10){
+      found=true;
+      if(x<minX)minX=x; if(x>maxX)maxX=x;
+      if(y<minY)minY=y; if(y>maxY)maxY=y;
+    }
+  }
+  if(!found) return null;
+  var pad=14;
+  minX=Math.max(0,minX-pad); minY=Math.max(0,minY-pad);
+  maxX=Math.min(w-1,maxX+pad); maxY=Math.min(h-1,maxY+pad);
+  var out=document.createElement("canvas");
+  out.width=maxX-minX+1; out.height=maxY-minY+1;
+  out.getContext("2d").drawImage(sigCanvas,minX,minY,out.width,out.height,0,0,out.width,out.height);
+  return {dataUrl:out.toDataURL("image/png"), ratio:out.height/out.width};
+}
+$("sigUse").addEventListener("click",function(){
+  var sig=null;
+  if(sigMode==="draw"){
+    if(!sigDrawn){ toast("Draw your signature first, or switch to Type."); return; }
+    sig=trimmedSignature();
+    if(!sig){ toast("Draw your signature first, or switch to Type."); return; }
+  } else {
+    var name=$("sigName").value.trim();
+    if(!name){ toast("Type your name first."); return; }
+    var c=document.createElement("canvas"); c.width=900; c.height=260;
+    var cx=c.getContext("2d");
+    cx.fillStyle=sigInk; cx.textBaseline="middle";
+    var size=110;
+    cx.font=size+"px 'Segoe Script','Brush Script MT',cursive";
+    while(cx.measureText(name).width>840 && size>40){
+      size-=8; cx.font=size+"px 'Segoe Script','Brush Script MT',cursive";
+    }
+    cx.fillText(name,26,138);
+    sig={dataUrl:c.toDataURL("image/png"), ratio:260/900};
+  }
+  closeSigModal();
+  var pg=currentPage();
+  var wFrac=0.34, hFrac=wFrac*sig.ratio*pg.wPt/pg.hPt;
+  if(sigReplaceId){
+    var old=findItem(sigReplaceId);
+    if(old){ pushHistory(); old.dataUrl=sig.dataUrl; old.h=hFrac;
+      state.selectedId=old.id; renderOverlay(); renderProps(); return; }
+  }
+  addItem({type:"signature",x:0.55,y:0.78,w:wFrac,h:hFrac,dataUrl:sig.dataUrl});
+  setTool("select");
+  toast("Signature placed — drag it where you want it.");
+});
+
+/* ---------------- download ---------------- */
+function saveBlob(blob,name){
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
+}
+function wrapLines(text,font,size,maxWidth){
+  var lines=[];
+  String(text).split("\n").forEach(function(par){
+    if(!par){lines.push("");return;}
+    var words=par.split(/\s+/), line="";
+    words.forEach(function(word){
+      var test=line?line+" "+word:word;
+      if(font.widthOfTextAtSize(test,size)>maxWidth && line){
+        lines.push(line); line=word;
+      } else line=test;
+      while(font.widthOfTextAtSize(line,size)>maxWidth && line.length>1){
+        var cut=line.length-1;
+        while(cut>1 && font.widthOfTextAtSize(line.slice(0,cut),size)>maxWidth) cut--;
+        lines.push(line.slice(0,cut)); line=line.slice(cut);
+      }
+    });
+    lines.push(line);
+  });
+  return lines;
+}
+function safeText(s){
+  // pdf-lib standard fonts cover Latin-1; replace anything else visibly
+  return String(s==null?"":s).replace(/[^\x20-\x7E\xA0-\xFF\n]/g,"?");
+}
+
+async function downloadPdf(){
+  if(!window.PDFLib){ toast("PDF writer could not load. Check your connection and reload."); return; }
+  var btn=$("downloadPdf"); btn.disabled=true; btn.textContent="Preparing…";
+  try{
+    var PDFDocument=PDFLib.PDFDocument, StandardFonts=PDFLib.StandardFonts, rgb=PDFLib.rgb;
+    var doc;
+    if(state.type==="pdf"){
+      doc=await PDFDocument.load(state.pdfBytes.slice(0));
+    } else {
+      doc=await PDFDocument.create();
+      var pg0=state.pages[0];
+      var page=doc.addPage([pg0.wPt,pg0.hPt]);
+      if(state.type==="image"){
+        var bytes=await imagePngBytes();
+        var embedded=await doc.embedPng(bytes);
+        page.drawImage(embedded,{x:0,y:0,width:pg0.wPt,height:pg0.hPt});
+      }
+    }
+    var fontMap={
+      "sans":await doc.embedFont(StandardFonts.Helvetica),
+      "sans-bold":await doc.embedFont(StandardFonts.HelveticaBold),
+      "serif":await doc.embedFont(StandardFonts.TimesRoman),
+      "serif-bold":await doc.embedFont(StandardFonts.TimesRomanBold),
+      "mono":await doc.embedFont(StandardFonts.Courier),
+      "mono-bold":await doc.embedFont(StandardFonts.CourierBold)
+    };
+    var pages=doc.getPages();
+    for(var i=0;i<state.items.length;i++){
+      var it=state.items[i];
+      var page2=pages[it.page]; if(!page2) continue;
+      var pw=page2.getWidth(), ph=page2.getHeight();
+      var x=it.x*pw, w=it.w*pw, topY=ph-it.y*ph;
+      if(it.type==="highlight"){
+        var c=hexRgb(it.color);
+        page2.drawRectangle({x:x,y:topY-it.h*ph,width:w,height:it.h*ph,
+          color:rgb(c.r,c.g,c.b),opacity:it.opacity});
+      } else if(it.type==="signature"){
+        var pngBytes=Uint8Array.from(atob(it.dataUrl.split(",")[1]),function(ch){return ch.charCodeAt(0);});
+        var sigImg=await doc.embedPng(pngBytes);
+        page2.drawImage(sigImg,{x:x,y:topY-it.h*ph,width:w,height:it.h*ph});
+      } else if(it.type==="note"){
+        var font=fontMap[it.font+(it.bold?"-bold":"")]||fontMap.sans;
+        var lines=wrapLines(safeText(it.text),font,it.fontSize,w-16);
+        var lh=it.fontSize*1.3, boxH=lines.length*lh+14;
+        var bg=hexRgb(it.bg), tc=hexRgb(it.color);
+        page2.drawRectangle({x:x,y:topY-boxH,width:w,height:boxH,color:rgb(bg.r,bg.g,bg.b)});
+        lines.forEach(function(line,li){
+          if(line) page2.drawText(line,{x:x+8,y:topY-8-it.fontSize-li*lh,
+            size:it.fontSize,font:font,color:rgb(tc.r,tc.g,tc.b)});
+        });
+      } else if(it.type==="text"){
+        var font2=fontMap[it.font+(it.bold?"-bold":"")]||fontMap.sans;
+        var lines2=wrapLines(safeText(it.text),font2,it.fontSize,w-10);
+        var lh2=it.fontSize*1.25, tc2=hexRgb(it.color);
+        lines2.forEach(function(line,li){
+          if(line) page2.drawText(line,{x:x+5,y:topY-2-it.fontSize-li*lh2,
+            size:it.fontSize,font:font2,color:rgb(tc2.r,tc2.g,tc2.b)});
+        });
+      } else if(it.type==="field"){
+        var font3=fontMap[it.font+(it.bold?"-bold":"")]||fontMap.sans;
+        var tc3=hexRgb(it.color);
+        page2.drawText(safeText(it.label.toUpperCase()),{x:x+2,y:topY-9,size:7.5,
+          font:fontMap["sans-bold"],color:rgb(0.05,0.49,0.53)});
+        var lines3=wrapLines(safeText(it.text),font3,it.fontSize,w-8);
+        var lh3=it.fontSize*1.3;
+        lines3.forEach(function(line,li){
+          if(line) page2.drawText(line,{x:x+4,y:topY-13-it.fontSize-li*lh3,
+            size:it.fontSize,font:font3,color:rgb(tc3.r,tc3.g,tc3.b)});
+        });
+        var lineY=topY-17-Math.max(1,lines3.length)*lh3;
+        page2.drawLine({start:{x:x,y:lineY},end:{x:x+w,y:lineY},
+          thickness:1.2,color:rgb(0.2,0.28,0.36)});
+      } else if(it.type==="checkbox"){
+        var bs=Math.max(11,it.fontSize*1.05), tc4=hexRgb(it.color);
+        page2.drawRectangle({x:x+4,y:topY-bs-2,width:bs,height:bs,
+          borderColor:rgb(0.13,0.21,0.29),borderWidth:1.4,color:rgb(1,1,1)});
+        if(it.checked){
+          page2.drawLine({start:{x:x+6,y:topY-bs/2-2},end:{x:x+4+bs*0.42,y:topY-bs+1},
+            thickness:2,color:rgb(0.05,0.49,0.53)});
+          page2.drawLine({start:{x:x+4+bs*0.42,y:topY-bs+1},end:{x:x+2+bs,y:topY-4},
+            thickness:2,color:rgb(0.05,0.49,0.53)});
+        }
+        var lines4=wrapLines(safeText(it.text),fontMap.sans,it.fontSize,w-bs-16);
+        lines4.forEach(function(line,li){
+          if(line) page2.drawText(line,{x:x+bs+12,y:topY-2-it.fontSize-li*it.fontSize*1.25,
+            size:it.fontSize,font:fontMap.sans,color:rgb(tc4.r,tc4.g,tc4.b)});
+        });
+      }
+    }
+    var out=await doc.save();
+    saveBlob(new Blob([out],{type:"application/pdf"}),
+      (state.fileName||"document")+"-edited.pdf");
+    toast("PDF downloaded with your visible additions.");
+  }catch(err){
+    toast("Sorry, the PDF could not be created. Try Download image instead.");
+  }finally{
+    btn.disabled=false;
+    btn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg> Download PDF';
+  }
+}
+function imagePngBytes(){
+  return new Promise(function(resolve){
+    var c=document.createElement("canvas");
+    c.width=state.image.naturalWidth; c.height=state.image.naturalHeight;
+    c.getContext("2d").drawImage(state.image,0,0);
+    c.toBlob(function(b){ b.arrayBuffer().then(function(ab){resolve(new Uint8Array(ab));}); },"image/png");
+  });
+}
+$("downloadPdf").addEventListener("click",downloadPdf);
+
+/* download current page as image */
+$("downloadPng").addEventListener("click",async function(){
+  var btn=this; btn.disabled=true;
+  try{
+    var pg=currentPage();
+    var outW, outH, base=document.createElement("canvas");
+    if(state.type==="pdf"){
+      var page=await state.pdfDoc.getPage(state.page+1);
+      var vp=page.getViewport({scale:2});
+      base.width=vp.width; base.height=vp.height;
+      await page.render({canvasContext:base.getContext("2d"),viewport:vp}).promise;
+    } else if(state.type==="image"){
+      base.width=state.image.naturalWidth; base.height=state.image.naturalHeight;
+      base.getContext("2d").drawImage(state.image,0,0);
+    } else {
+      base.width=1240; base.height=1754;
+      var bctx=base.getContext("2d");
+      bctx.fillStyle="#fff"; bctx.fillRect(0,0,base.width,base.height);
+    }
+    outW=base.width; outH=base.height;
+    var ctx=base.getContext("2d");
+    var sx=outW/pg.wPt, sy=outH/pg.hPt;
+    var items=pageItems();
+    for(var i=0;i<items.length;i++){
+      var it=items[i], x=it.x*outW, y=it.y*outH, w=it.w*outW;
+      if(it.type==="highlight"){
+        ctx.save(); ctx.globalAlpha=it.opacity; ctx.globalCompositeOperation="multiply";
+        ctx.fillStyle=it.color; ctx.fillRect(x,y,w,it.h*outH); ctx.restore();
+      } else if(it.type==="signature"){
+        await new Promise(function(res){
+          var im=new Image();
+          im.onload=function(){ctx.drawImage(im,x,y,w,it.h*outH);res();};
+          im.onerror=res; im.src=it.dataUrl;
+        });
+      } else if(it.type==="note"||it.type==="text"||it.type==="field"||it.type==="checkbox"){
+        var fs=it.fontSize*sx;
+        ctx.font=(it.bold?"700 ":"400 ")+fs+"px "+fontCss(it.font||"sans");
+        ctx.textBaseline="top";
+        if(it.type==="note"){
+          var lines=wrapCanvas(ctx,it.text,w-18*sx);
+          var lh=fs*1.3;
+          ctx.fillStyle=it.bg;
+          ctx.fillRect(x,y,w,lines.length*lh+16*sx);
+          ctx.fillStyle=it.color;
+          lines.forEach(function(l,li){ctx.fillText(l,x+9*sx,y+8*sx+li*lh);});
+        } else if(it.type==="text"){
+          ctx.fillStyle=it.color;
+          wrapCanvas(ctx,it.text,w-10*sx).forEach(function(l,li){
+            ctx.fillText(l,x+5*sx,y+2*sx+li*fs*1.25);
+          });
+        } else if(it.type==="field"){
+          ctx.fillStyle="#0e7c86";
+          ctx.font="700 "+(10*sx)+"px Archivo, Arial, sans-serif";
+          ctx.fillText(it.label.toUpperCase(),x+2*sx,y);
+          ctx.font=(it.bold?"700 ":"400 ")+fs+"px "+fontCss(it.font||"sans");
+          ctx.fillStyle=it.color;
+          var flines=wrapCanvas(ctx,it.text,w-8*sx);
+          flines.forEach(function(l,li){ctx.fillText(l,x+4*sx,y+14*sx+li*fs*1.3);});
+          var ly=y+18*sx+Math.max(1,flines.length)*fs*1.3;
+          ctx.strokeStyle="#33475c"; ctx.lineWidth=Math.max(1.2,1.2*sx);
+          ctx.beginPath(); ctx.moveTo(x,ly); ctx.lineTo(x+w,ly); ctx.stroke();
+        } else if(it.type==="checkbox"){
+          var bs=Math.max(14,it.fontSize*sx*1.05);
+          ctx.fillStyle="#fff"; ctx.strokeStyle="#22364a"; ctx.lineWidth=Math.max(1.6,1.6*sx);
+          ctx.fillRect(x+4*sx,y+2*sx,bs,bs); ctx.strokeRect(x+4*sx,y+2*sx,bs,bs);
+          if(it.checked){
+            ctx.strokeStyle="#0e7c86"; ctx.lineWidth=Math.max(2.4,2.4*sx);
+            ctx.beginPath();
+            ctx.moveTo(x+4*sx+bs*0.18,y+2*sx+bs*0.55);
+            ctx.lineTo(x+4*sx+bs*0.42,y+2*sx+bs*0.82);
+            ctx.lineTo(x+4*sx+bs*0.85,y+2*sx+bs*0.18);
+            ctx.stroke();
+          }
+          ctx.fillStyle=it.color;
+          wrapCanvas(ctx,it.text,w-bs-16*sx).forEach(function(l,li){
+            ctx.fillText(l,x+bs+12*sx,y+2*sx+li*fs*1.25);
+          });
+        }
+      }
+    }
+    base.toBlob(function(blob){
+      saveBlob(blob,(state.fileName||"document")+"-page"+(state.page+1)+".png");
+      toast("Image of this page downloaded.");
+    },"image/png");
+  }catch(err){
+    toast("Sorry, the image could not be created.");
+  }finally{ btn.disabled=false; }
+});
+function wrapCanvas(ctx,text,maxWidth){
+  var lines=[];
+  String(text||"").split("\n").forEach(function(par){
+    if(!par){lines.push("");return;}
+    var words=par.split(/\s+/), line="";
+    words.forEach(function(word){
+      var test=line?line+" "+word:word;
+      if(ctx.measureText(test).width>maxWidth && line){lines.push(line);line=word;}
+      else line=test;
+    });
+    lines.push(line);
+  });
+  return lines;
+}
+
+
+/* ---------------- editable Word copy ---------------- */
+var wordCache=null, wordOriginal="";
+function additionsText(pageIndex){
+  var lines=state.items.filter(function(it){return it.page===pageIndex;})
+    .map(function(it){
+      if(it.type==="text"||it.type==="note") return it.text;
+      if(it.type==="field") return it.label+": "+it.text;
+      if(it.type==="checkbox") return (it.checked?"[x] ":"[ ] ")+it.text;
+      return "";
+    }).filter(function(t){return t && t.trim();});
+  return lines.length ? "[Your additions on this page]\n"+lines.join("\n") : "";
+}
+function cleanExtracted(t){
+  return t.replace(/[ \t]+\n/g,"\n").replace(/\n{3,}/g,"\n\n").trim();
+}
+async function extractDocumentText(){
+  var pageTexts=[];
+  if(state.type==="pdf" && state.pdfDoc){
+    for(var p=1;p<=state.pdfDoc.numPages;p++){
+      var page=await state.pdfDoc.getPage(p);
+      var tc=await page.getTextContent();
+      var text="", lineY=null, endX=null, lineH=12, pendingBreak=false;
+      tc.items.forEach(function(it){
+        if(!("str" in it)) return;
+        var x=it.transform[4], y=it.transform[5];
+        var h=it.height||Math.hypot(it.transform[2],it.transform[3])||12;
+        if(lineY!==null && Math.abs(y-lineY)>Math.max(2,h*0.45)){
+          if(!pendingBreak) text+="\n";
+          if(Math.abs(lineY-y)>Math.max(lineH,h)*1.9 && !/\n\n$/.test(text)) text+="\n";
+          endX=null;
+        } else if(endX!==null && text && !/\s$/.test(text) && !/^\s/.test(it.str)){
+          if(x-endX>h*0.18) text+=" ";
+        }
+        pendingBreak=false;
+        text+=it.str;
+        lineY=y; lineH=h; endX=x+(it.width||0);
+        if(it.hasEOL){ text+="\n"; pendingBreak=true; endX=null; }
+      });
+      var cleaned=cleanExtracted(text);
+      var adds=additionsText(p-1);
+      pageTexts.push([cleaned,adds].filter(Boolean).join("\n\n"));
+    }
+  } else {
+    for(var i=0;i<state.pages.length;i++) pageTexts.push(additionsText(i));
+  }
+  if(pageTexts.length>1){
+    return pageTexts.map(function(t,i){
+      return "— Page "+(i+1)+" —\n\n"+(t||"(no extractable text on this page)");
+    }).join("\n\n");
+  }
+  return pageTexts[0]||"";
+}
+function wordCounts(){
+  var v=$("wordText").value;
+  var words=v.trim()?v.trim().split(/\s+/).length:0;
+  return words+" words · "+v.length+" characters";
+}
+function setWordMeta(extra){
+  $("wordMeta").textContent=(state.fileName||"document")+" · "+
+    state.pages.length+(state.pages.length===1?" page":" pages")+" · "+wordCounts()+
+    (extra?" · "+extra:"");
+}
+async function fillWordCopy(forceExtract){
+  var ta=$("wordText");
+  if(!forceExtract && wordCache!==null){
+    ta.value=wordCache; setWordMeta("your edits kept — Reset re-extracts");
+    return;
+  }
+  ta.disabled=true; ta.value="Extracting text…";
+  $("wordMeta").textContent="Reading the document text…";
+  try{
+    var text=await extractDocumentText();
+    wordOriginal=text; wordCache=text; ta.value=text;
+    if(!text.trim()){
+      setWordMeta(state.type==="pdf"
+        ? "no selectable text found — this looks like a scanned/image PDF; type or paste text here instead"
+        : "no text yet — your additions will appear here, or type/paste text");
+    } else setWordMeta("extracted — edit freely");
+  }catch(err){
+    ta.value=""; wordCache="";
+    setWordMeta("text could not be extracted from this file; type or paste text here instead");
+    toast("Text extraction failed for this file.");
+  }finally{
+    ta.disabled=false;
+  }
+}
+function openWordCopy(){
+  if(!state.type){ toast("Open a file or start with a blank page first."); return; }
+  $("wordModal").classList.add("show");
+  fillWordCopy(false).then(function(){ $("wordText").focus(); });
+}
+function closeWordCopy(){ $("wordModal").classList.remove("show"); }
+$("wordCopyBtn").addEventListener("click",openWordCopy);
+$("wordClose").addEventListener("click",closeWordCopy);
+$("wordModal").addEventListener("click",function(e){ if(e.target===this) closeWordCopy(); });
+$("wordReset").addEventListener("click",function(){
+  fillWordCopy(true).then(function(){ toast("Reset to the freshly extracted text."); });
+});
+$("wordText").addEventListener("input",function(){
+  wordCache=this.value; setWordMeta("edited");
+});
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape"){ closeWordCopy(); closeSigModal(); }
+});
+function editedCopyHeader(){
+  return "EDITED COPY — not the original document\n"+
+    "Source file: "+(state.fileName||"document")+" · Created: "+todayStr()+"\n"+
+    "Text extracted and edited in Document Editor; layout and formatting may differ from the original.\n"+
+    "------------------------------------------------------------\n\n";
+}
+$("wordCopyTextBtn").addEventListener("click",function(){
+  var v=$("wordText").value;
+  if(!v.trim()){ toast("There is no text to copy yet."); return; }
+  var full=editedCopyHeader()+v;
+  function done(){ toast("Edited copy text copied."); }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(full).then(done,function(){ fallbackCopy(); });
+  } else fallbackCopy();
+  function fallbackCopy(){
+    var ta=$("wordText"); var old=ta.value;
+    ta.value=full; ta.select();
+    try{ document.execCommand("copy"); done(); }
+    catch(err){ toast("Copy failed — select the text and copy it manually."); }
+    ta.value=old; wordCache=old;
+  }
+});
+$("wordDownloadTxt").addEventListener("click",function(){
+  var v=$("wordText").value;
+  if(!v.trim()){ toast("There is no text to download yet."); return; }
+  saveBlob(new Blob(["\ufeff"+editedCopyHeader()+v],{type:"text/plain;charset=utf-8"}),
+    (state.fileName||"document")+"-edited-copy.txt");
+  toast("Edited copy downloaded as .txt.");
+});
+$("wordDownloadDoc").addEventListener("click",function(){
+  var v=$("wordText").value;
+  if(!v.trim()){ toast("There is no text to download yet."); return; }
+  var body="", para=[];
+  function flush(){
+    if(para.length){ body+="<p>"+para.map(esc).join("<br>")+"</p>\n"; para=[]; }
+  }
+  v.split("\n").forEach(function(line){
+    var m=line.match(/^— Page (\d+) —$/);
+    if(m){ flush(); body+='<h2 style="page-break-before:always">Page '+m[1]+"</h2>\n"; }
+    else if(!line.trim()) flush();
+    else para.push(line);
+  });
+  flush();
+  var html='<html xmlns:o="urn:schemas-microsoft-com:office:office" '+
+    'xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8">'+
+    "<title>"+esc(state.fileName||"document")+" — edited copy</title>"+
+    "<style>body{font-family:Calibri,Arial,sans-serif;font-size:11.5pt;line-height:1.55;color:#14202e}"+
+    ".banner{background:#fff6e0;border:1.5pt solid #ecd28a;padding:10pt 12pt;margin-bottom:16pt}"+
+    ".banner b{text-transform:uppercase;letter-spacing:.04em}h1{font-size:18pt}h2{font-size:13pt;color:#0e7c86}</style>"+
+    "</head><body>"+
+    '<div class="banner"><b>Edited copy — not the original document.</b><br>'+
+    "Source file: "+esc(state.fileName||"document")+" · Created: "+todayStr()+
+    "<br>Text extracted and edited in Document Editor; layout and formatting may differ from the original.</div>"+
+    "<h1>"+esc(state.fileName||"document")+" — edited copy</h1>"+body+"</body></html>";
+  saveBlob(new Blob(["\ufeff"+html],{type:"application/msword;charset=utf-8"}),
+    (state.fileName||"document")+"-edited-copy.doc");
+  toast("Edited copy downloaded as Word (.doc).");
+});
+
+renderProps();
+})();
+</script>
+</body>
+</html>

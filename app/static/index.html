@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Document Editor — Design and annotate documents</title>
+<meta name="description" content="A simple Canva-like editor for your own designs and documents. Add text, shapes, images, notes and signatures. Original PDF text stays unchanged.">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">D</span><div><strong>Document Editor</strong><small>Design • Annotate • Export</small></div></div>
+  <input id="projectName" value="Untitled design" aria-label="Project name">
+  <div class="top-actions">
+    <button id="undoBtn" title="Undo">↩ Undo</button>
+    <button id="redoBtn" title="Redo">↪ Redo</button>
+    <button id="saveBtn" class="primary">Save</button>
+    <button id="openBtn">Open saved</button>
+    <button id="pngBtn">Export PNG</button>
+    <button id="pdfBtn" class="primary">Export PDF</button>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="rail" aria-label="Tools">
+    <button data-panel="templates" class="active">▦<span>Templates</span></button>
+    <button data-panel="text">T<span>Text</span></button>
+    <button data-panel="elements">◆<span>Elements</span></button>
+    <button data-panel="uploads">⬆<span>Uploads</span></button>
+    <button data-panel="document">▤<span>Document</span></button>
+    <button data-panel="layers">☰<span>Layers</span></button>
+  </nav>
+
+  <aside class="panel">
+    <section data-pane="templates">
+      <h2>Templates</h2><p class="hint">Start from a ready design, then make it yours.</p>
+      <div id="templateList"></div>
+      <h3>Blank canvas</h3>
+      <div class="row"><label>Width <input id="canvasW" type="number" value="1080" min="200" max="4000"></label>
+      <label>Height <input id="canvasH" type="number" value="1080" min="200" max="4000"></label></div>
+      <button id="blankBtn" class="wide">Create blank canvas</button>
+      <label class="field">Background colour <input id="bgColor" type="color" value="#ffffff"></label>
+    </section>
+
+    <section data-pane="text" hidden>
+      <h2>Text</h2>
+      <button class="wide big-text" data-add-text="heading">Add a heading</button>
+      <button class="wide" data-add-text="subheading">Add a subheading</button>
+      <button class="wide" data-add-text="body">Add body text</button>
+      <p class="hint">Double-click any text box on the canvas to edit it. Drag to move, use the corner handle to resize and the top handle to rotate.</p>
+    </section>
+
+    <section data-pane="elements" hidden>
+      <h2>Elements</h2>
+      <div class="grid">
+        <button data-shape="rectangle">■<span>Rectangle</span></button>
+        <button data-shape="rounded">▢<span>Rounded</span></button>
+        <button data-shape="circle">●<span>Circle</span></button>
+        <button data-shape="triangle">▲<span>Triangle</span></button>
+        <button data-shape="line">─<span>Line</span></button>
+        <button data-shape="star">★<span>Star</span></button>
+      </div>
+      <h3>Document tools</h3>
+      <div class="grid">
+        <button id="noteBtn">✎<span>Note</span></button>
+        <button id="highlightBtn">▬<span>Highlight</span></button>
+        <button id="fieldBtn">⌨<span>Form field</span></button>
+        <button id="signBtn">✍<span>Signature</span></button>
+      </div>
+    </section>
+
+    <section data-pane="uploads" hidden>
+      <h2>Uploads</h2>
+      <label class="drop">Choose an image<input id="imageInput" type="file" accept="image/*" hidden></label>
+      <p class="hint">Images are added as movable layers. Nothing is uploaded to a third party.</p>
+    </section>
+
+    <section data-pane="document" hidden>
+      <h2>Open a document</h2>
+      <label class="drop">Open PDF or image<input id="docInput" type="file" accept="application/pdf,image/*" hidden></label>
+      <div id="pageNav" hidden>
+        <button id="prevPage">← Previous page</button><span id="pageLabel"></span><button id="nextPage">Next page →</button>
+      </div>
+      <button id="wordBtn" class="wide" disabled>Download editable Word copy</button>
+      <div class="notice"><strong>Original stays original.</strong><br>An opened PDF is a locked page. You can add visible text, notes, highlights, form fields and a signature on top. The original text is never changed or disguised. The Word copy is clearly marked “Edited copy — not the original document”.</div>
+    </section>
+
+    <section data-pane="layers" hidden>
+      <h2>Layers</h2><p class="hint">Top layer is in front. Click a layer to select it.</p>
+      <div id="layerList"></div>
+    </section>
+  </aside>
+
+  <main class="stage-wrap">
+    <div class="stage-tools">
+      <button id="zoomOut">−</button><span id="zoomLabel">60%</span><button id="zoomIn">+</button>
+      <button id="fitBtn">Fit</button><span class="spacer"></span>
+      <span id="status" role="status">Ready</span>
+    </div>
+    <div id="stageScroll"><div id="stage"></div></div>
+  </main>
+
+  <aside class="props">
+    <h2>Properties</h2>
+    <p id="noSelection" class="hint">Select an element to edit its style.</p>
+    <div id="propForm" hidden>
+      <label class="field">Text<textarea id="pText" rows="3"></textarea></label>
+      <label class="field">Font family
+        <select id="pFont">
+          <option>Arial</option><option>Georgia</option><option>Verdana</option>
+          <option>Trebuchet MS</option><option>Courier New</option><option>Times New Roman</option>
+        </select></label>
+      <div class="row">
+        <label>Size <input id="pSize" type="number" min="8" max="300"></label>
+        <label>Colour <input id="pColor" type="color"></label>
+      </div>
+      <div class="row">
+        <label>Fill <input id="pFill" type="color"></label>
+        <label>Opacity <input id="pOpacity" type="range" min="10" max="100"></label>
+      </div>
+      <div class="row btnrow">
+        <button id="pBold"><b>B</b></button><button id="pItalic"><i>I</i></button>
+        <button data-align="left">⬅</button><button data-align="center">↔</button><button data-align="right">➡</button>
+      </div>
+      <div class="row">
+        <label>Width <input id="pW" type="number" min="10"></label>
+        <label>Height <input id="pH" type="number" min="10"></label>
+        <label>Rotate <input id="pRot" type="number" min="-180" max="180"></label>
+      </div>
+      <div class="row btnrow">
+        <button id="bringBtn">Bring forward</button><button id="sendBtn">Send backward</button>
+      </div>
+      <div class="row btnrow">
+        <button id="dupBtn">Duplicate</button><button id="delBtn" class="danger">Delete</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<dialog id="savedDialog"><h2>Saved projects</h2><div id="savedList"></div>
+  <form method="dialog"><button>Close</button></form></dialog>
+
+<dialog id="signDialog"><h2>Draw your signature</h2>
+  <canvas id="signCanvas" width="520" height="220"></canvas>
+  <div class="row btnrow"><button id="signClear">Clear</button><button id="signCancel">Cancel</button>
+  <button id="signUse" class="primary">Add signature</button></div></dialog>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
